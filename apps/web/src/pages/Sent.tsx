@@ -55,11 +55,13 @@ function Row({ t }: { t: TransferSummary }) {
   const live = s.label === 'Active';
   const unsent = ['draft', 'uploading', 'scanning', 'ready'].includes(t.status);
   const active = t.recipients.filter((r) => r.status !== 'revoked');
-  const to = active.length === 0 ? 'No recipients yet' : active.length <= 2 ? active.map((r) => r.email).join(', ') : `${active[0]!.email} and ${active.length - 1} others`;
+  // Once access has ended (stopped, expired, deleted) nobody is "active", but the row should still say who it went to.
+  const shown = active.length ? active : t.recipients;
+  const to = shown.length === 0 ? 'No recipients yet' : shown.length <= 2 ? shown.map((r) => r.email).join(', ') : `${shown[0]!.email} and ${shown.length - 1} others`;
   const gone = !unsent && !live;
   let stand = '';
   if (unsent) stand = s.label === 'Ready to send' ? 'Not sent yet. Open to finish.' : 'Not sent yet';
-  else if (!active.length) stand = 'No recipients with access';
+  else if (!active.length) stand = gone ? (t.downloadsCompleted > 0 ? 'Some files were downloaded' : 'Nothing was downloaded') : 'No recipients with access';
   else if (t.recipientsCompleted === active.length) stand = active.length === 1 ? 'Downloaded everything' : 'Everyone downloaded everything';
   else if (t.recipientsCompleted > 0) stand = `${t.recipientsCompleted} of ${active.length} downloaded everything`;
   else if (t.downloadsCompleted > 0) stand = gone ? 'Some files were downloaded' : 'Some files downloaded so far';

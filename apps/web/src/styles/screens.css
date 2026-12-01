@@ -776,6 +776,19 @@
   transition: background var(--fast);
   animation: rise var(--slow) var(--ease) both;
 }
+/* One set of column tracks for the whole list, so the status and size columns line up down the page
+   whatever each row contains. Browsers without subgrid keep the per-row grid above. */
+@supports (grid-template-columns: subgrid) {
+  .sentlist {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1.5fr) minmax(0, 1fr) auto;
+    column-gap: 16px;
+  }
+  .sent-row {
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+}
 .sent-row:nth-child(2) {
   animation-delay: 30ms;
 }
@@ -1521,6 +1534,14 @@ details.history[open] > :not(summary) {
   }
   .sent-row {
     grid-template-columns: auto minmax(0, 1fr);
+  }
+  @supports (grid-template-columns: subgrid) {
+    .sentlist {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    .sent-row {
+      grid-template-columns: subgrid;
+    }
   }
   .sent-row > :nth-child(n + 3) {
     grid-column: 2;

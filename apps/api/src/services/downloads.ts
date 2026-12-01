@@ -124,6 +124,10 @@ export async function recordServed(ctx: AppContext, q: Queryable, attemptId: str
 
 async function onFileCompleted(ctx: AppContext, q: Queryable, l: NonNullable<GrantLookup>, s: RecipientSessionRow, fileId: string, fileName: string, a: Partial<AuditInput>) {
   const { grant, transfer } = l;
+  // Lock-ordering rule (see audit()): take the grant row BEFORE the first audit write. This function
+  // updates the grant further down; without the lock here it held the audit lock while waiting for a
+  // grant row that "stop sharing" had already locked, and the two transactions deadlocked.
+  await q.query(`SELECT 1 FROM recipient_grants WHERE id = $1 FOR UPDATE`, [grant.id]);
   await q.query(`INSERT INTO recipient_file_completion(grant_id, file_id, completed_at) VALUES ($1,$2,now()) ON CONFLICT DO NOTHING`, [grant.id, fileId]);
   await audit(q, { actorKind: s.mode === 'required' ? 'recipient' : 'anonymous', actorEmail: s.verified_email, actorSessionId: s.id, transferId: transfer.id, grantId: grant.id, fileId, eventType: 'download.completed', details: { definition: 'all bytes streamed by server', fileName }, ...a });
   const who = s.verified_email ?? 'A link holder (unverified)';

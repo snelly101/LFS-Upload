@@ -34,7 +34,25 @@ export class Db {
     return r.rows[0] ?? null;
   }
 
-  /** Run fn inside a transaction. Retries serialisation failures a couple of times. */
+  /**
+   * Run a transaction and, if PostgreSQL cancels it to break a deadlock or a serialisation conflict,
+   * run it again (the whole transaction was rolled back, so nothing was half-applied). Only for
+   * callbacks whose effects are entirely in the database: used for the "stop" actions (revoke, close,
+   * delete now), which must not be lost to a collision with a download finishing at the same moment.
+   */
+  async txRetry<T>(fn: (client: pg.PoolClient) => Promise<T>, attempts = 4): Promise<T> {
+    for (let i = 1; ; i++) {
+      try {
+        return await this.tx(fn);
+      } catch (e) {
+        const code = (e as { code?: string }).code;
+        if (i >= attempts || (code !== '40P01' && code !== '40001')) throw e;
+        await new Promise((r) => setTimeout(r, 20 * i + Math.floor(Math.random() * 30)));
+      }
+    }
+  }
+
+  /** Run fn inside a transaction: commit on success, roll back on any error. No retry (see txRetry). */
   async tx<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
     try {

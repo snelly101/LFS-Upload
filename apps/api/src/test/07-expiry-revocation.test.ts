@@ -44,7 +44,7 @@ describe('7. expired/revoked transfers deny access with workers stopped, includi
     const v = await h.verifyRecipient(token);
     expect((await h.raw(`/api/r/${token}/files/${fileId}`, { cookie: v.cookie })).status).toBe(200);
     const rv = await h.api('POST', `/api/transfers/${s.id}/revoke`, { reason: 'sent by mistake' }, cookie);
-    expect(rv.status).toBe(200);
+    expect(rv.status, rv.text + ' ' + h.logBuffer.filter((l) => l.includes('unhandled error')).join('')).toBe(200);
     expect(rv.json.status).toBe('revoked');
     const pubAfter = await h.api('GET', `/api/r/${token}`);
     expect(pubAfter.json.state, pubAfter.text).toBe('revoked');

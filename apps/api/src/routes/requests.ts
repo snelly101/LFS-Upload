@@ -47,7 +47,7 @@ export async function requestRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post('/api/transfers/:id/close', sender, async (req) => {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const { reason } = z.object({ reason: z.string().max(500).default('') }).parse(req.body ?? {});
-    const t = await ctx.db.tx((c) => Q.closeFileRequest(ctx, c, req.auth!.user.id, id, reason, act(req)));
+    const t = await ctx.db.txRetry((c) => Q.closeFileRequest(ctx, c, req.auth!.user.id, id, reason, act(req)));
     return T.transferDetail(ctx, ctx.db, t);
   });
 

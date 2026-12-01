@@ -19,11 +19,20 @@ updates:
     directory: "/deploy"
     schedule:
       interval: monthly
+    ignore:
+      # A new Node.js major is a deliberate change (run the suite on it first, pick an LTS line), not a routine bump.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker-compose
     directory: "/deploy"
     schedule:
       interval: monthly
+    ignore:
+      # PostgreSQL cannot start on a data directory written by another major version: a major upgrade needs
+      # a dump and restore (docs/UPGRADE.md), never an image bump on its own.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: "/"

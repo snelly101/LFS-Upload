@@ -10,11 +10,15 @@ import { enqueue } from '../lib/jobs.js';
 import { computeEffectivePolicy } from '../lib/settings.js';
 import { queueEmail, inApp } from './notifications.js';
 import type { EffectivePolicy, TransferDetail, TransferSummary, TransferFileView, GrantView } from '@securesend/shared';
+import { publicSender, resolveSendAs } from './sendAs.js';
 
 export interface TransferRow {
   id: string;
   sender_id: string;
   sender_email_at_event: string;
+  send_as_identity_id: string | null;
+  send_as_email: string | null;
+  send_as_name: string | null;
   title: string;
   message: string;
   status: TransferSummary['status'];
@@ -82,6 +86,8 @@ export const CreateTransferSchema = z.object({
   verificationMode: z.enum(['required', 'bearer']).optional(),
   downloadLimitPerRecipient: z.number().int().min(1).max(1000).nullable().optional(),
   notifyPrefs: z.record(z.boolean()).default({}),
+  /** Send from a shared address the caller has been given; null = send as yourself. */
+  sendAsIdentityId: z.string().uuid().nullable().optional(),
 });
 export type CreateTransferInput = z.infer<typeof CreateTransferSchema>;
 
@@ -109,10 +115,11 @@ async function resolvePolicy(ctx: AppContext, q: Queryable, input: CreateTransfe
 export async function createTransfer(ctx: AppContext, q: Queryable, user: { id: string; email: string }, input: CreateTransferInput, a: ActorInfo): Promise<TransferRow> {
   const now = ctx.clock.now();
   const { expiresAt, eff, notifyPrefs } = await resolvePolicy(ctx, q, input, now, null);
+  const sendAs = await resolveSendAs(q, user.id, input.sendAsIdentityId);
   const r = await q.query<TransferRow>(
-    `INSERT INTO transfers(sender_id, sender_email_at_event, title, message, status, verification_mode, expires_at, download_limit_per_recipient, notify_prefs, policy_version_id, effective_policy, search_text)
-     VALUES ($1,$2,$3,$4,'draft',$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
-    [user.id, user.email, input.title.trim(), input.message, eff.verificationMode, expiresAt, eff.maxDownloadsPerRecipient, JSON.stringify(notifyPrefs), eff.policyVersionId, JSON.stringify(eff), input.title.toLowerCase()],
+    `INSERT INTO transfers(sender_id, sender_email_at_event, title, message, status, verification_mode, expires_at, download_limit_per_recipient, notify_prefs, policy_version_id, effective_policy, search_text, send_as_identity_id, send_as_email, send_as_name)
+     VALUES ($1,$2,$3,$4,'draft',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
+    [user.id, user.email, input.title.trim(), input.message, eff.verificationMode, expiresAt, eff.maxDownloadsPerRecipient, JSON.stringify(notifyPrefs), eff.policyVersionId, JSON.stringify(eff), input.title.toLowerCase(), sendAs?.id ?? null, sendAs?.email ?? null, sendAs?.displayName ?? null],
   );
   const t = r.rows[0]!;
   await audit(q, { ...a, eventType: 'transfer.created', transferId: t.id, details: { verificationMode: eff.verificationMode, expiresAt: expiresAt.toISOString(), policyVersionId: eff.policyVersionId } });
@@ -136,8 +143,13 @@ export async function updateTransfer(ctx: AppContext, q: Queryable, user: { id: 
     `UPDATE transfers SET title = $2, message = $3, verification_mode = $4, expires_at = $5, download_limit_per_recipient = $6, notify_prefs = $7, policy_version_id = $8, effective_policy = $9, search_text = $10 WHERE id = $1 RETURNING *`,
     [t.id, merged.title.trim(), merged.message, eff.verificationMode, expiresAt, eff.maxDownloadsPerRecipient, JSON.stringify(notifyPrefs), eff.policyVersionId, JSON.stringify(eff), buildSearchText(merged.title, [])],
   );
+  let row = r.rows[0]!;
+  if (input.sendAsIdentityId !== undefined) {
+    const sendAs = await resolveSendAs(q, user.id, input.sendAsIdentityId);
+    row = (await q.query<TransferRow>(`UPDATE transfers SET send_as_identity_id = $2, send_as_email = $3, send_as_name = $4 WHERE id = $1 RETURNING *`, [t.id, sendAs?.id ?? null, sendAs?.email ?? null, sendAs?.displayName ?? null])).rows[0]!;
+  }
   await audit(q, { ...a, eventType: 'transfer.updated', transferId: t.id, details: { fields: Object.keys(input) } });
-  return r.rows[0]!;
+  return row;
 }
 
 function buildSearchText(title: string, emails: string[]) {
@@ -320,6 +332,7 @@ export function recipientLink(ctx: AppContext, token: string): string {
 }
 
 export async function queueInvitation(ctx: AppContext, q: Queryable, t: TransferRow, grant: { id: string; email: string }, token: string, sender: { display_name: string; email: string }, attempt: number) {
+  sender = publicSender(t, sender);
   if (t.direction === 'inbound') {
     await queueEmail(q, {
       kind: 'file_request',
@@ -362,7 +375,15 @@ export async function sendTransfer(ctx: AppContext, q: Queryable, user: { id: st
   const maxExpiry = new Date(now.getTime() + s.transferPolicy.maxExpiryHours * 3_600_000);
   const expiresAt = new Date(t.expires_at) > maxExpiry ? maxExpiry : new Date(t.expires_at);
   if (expiresAt <= now) throw conflict('Expiry is in the past; choose a new expiry before sending', 'expiry_past');
-  const r = await q.query<TransferRow>(`UPDATE transfers SET status = 'active', sent_at = $2, expires_at = $3 WHERE id = $1 RETURNING *`, [t.id, now, expiresAt]);
+  // A shared address chosen while drafting must still be allowed now: membership may have been withdrawn since.
+  let sendAs: Awaited<ReturnType<typeof resolveSendAs>> = null;
+  if (t.send_as_identity_id || t.send_as_email) {
+    if (!t.send_as_identity_id) throw conflict(`${t.send_as_email} is no longer available to send from. Untick it and send again.`, 'send_as_not_allowed');
+    sendAs = await resolveSendAs(q, user.id, t.send_as_identity_id).catch(() => {
+      throw conflict(`You are no longer allowed to send from ${t.send_as_email}. Untick it and send again.`, 'send_as_not_allowed');
+    });
+  }
+  const r = await q.query<TransferRow>(`UPDATE transfers SET status = 'active', sent_at = $2, expires_at = $3, send_as_email = $4, send_as_name = $5 WHERE id = $1 RETURNING *`, [t.id, now, expiresAt, sendAs?.email ?? null, sendAs?.displayName ?? null]);
   const sent = r.rows[0]!;
   for (const g of grants) {
     const token = await issueGrantToken(q, g.id);
@@ -370,7 +391,7 @@ export async function sendTransfer(ctx: AppContext, q: Queryable, user: { id: st
     await queueInvitation(ctx, q, sent, g, token, user, 1);
     await audit(q, { ...a, eventType: 'invitation.queued', transferId: t.id, grantId: g.id, details: { email: g.email } });
   }
-  await audit(q, { ...a, eventType: 'transfer.sent', transferId: t.id, details: { recipients: grants.length, files: files.length, totalBytes: sent.total_bytes, expiresAt: expiresAt.toISOString() } });
+  await audit(q, { ...a, eventType: 'transfer.sent', transferId: t.id, details: { recipients: grants.length, files: files.length, totalBytes: sent.total_bytes, expiresAt: expiresAt.toISOString(), ...(sendAs ? { sentFrom: sendAs.email } : {}) } });
   await scheduleLifecycleJobs(ctx, q, sent);
   return sent;
 }
@@ -575,6 +596,7 @@ async function summaryFor(q: Queryable, t: TransferRow): Promise<TransferSummary
     lastActivityAt: last ? new Date(last.occurred_at).toISOString() : null,
     lastActivityType: last?.event_type ?? null,
     senderEmail: t.sender_email_at_event,
+    sendAs: t.send_as_email ? { email: t.send_as_email, name: t.send_as_name || t.send_as_email } : null,
     downloadsCompleted: dl,
     recipientsCompleted: grants.filter((g) => g.all_files_completed_at).length,
   };
@@ -670,6 +692,7 @@ export async function listTransfers(q: Queryable, scope: { senderId?: string }, 
     lastActivityAt: iso(t.last_at),
     lastActivityType: t.last_type,
     senderEmail: t.sender_email_at_event,
+    sendAs: t.send_as_email ? { email: t.send_as_email, name: t.send_as_name || t.send_as_email } : null,
     downloadsCompleted: t.downloads_completed ?? 0,
     recipientsCompleted: t.recipients_completed ?? 0,
     ...(t.direction === 'inbound' ? { filesReceived: t.files_received ?? 0, closedAt: iso(t.closed_at) } : {}),
@@ -713,6 +736,7 @@ export async function remindRecipient(ctx: AppContext, q: Queryable, user: { id:
     throw new HttpError(429, `A reminder was sent recently. You can send another in ${mins} minute${mins === 1 ? '' : 's'}.`, 'cooldown');
   }
   const token = await issueGrantToken(q, g.id);
+  user = { ...user, ...publicSender(t, user) };
   await queueEmail(q, {
     kind: t.direction === 'inbound' ? 'file_request' : 'expiring_soon_recipient',
     to: g.email,

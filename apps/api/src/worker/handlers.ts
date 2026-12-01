@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { publicSender } from '../services/sendAs.js';
 import path from 'node:path';
 import type { AppContext } from '../context.js';
 import { audit } from '../lib/audit.js';
@@ -185,6 +186,9 @@ export async function sweepAbandonedUploads(ctx: AppContext) {
 }
 
 // ------------------------------------------------------------------ outbox delivery
+/** Messages addressed to the people a transfer was sent to (never to staff). */
+const RECIPIENT_FACING = new Set<string>(['transfer_available', 'verification_code', 'expiring_soon_recipient', 'file_request']);
+
 export async function deliverOutbox(ctx: AppContext, job: ClaimedJob) {
   const id = Number(job.payload.outboxId);
   const m = (await ctx.db.query<{ id: number; kind: TemplateKey | RequestTemplateKey; to_email: string; transfer_id: string | null; grant_id: string | null; data: Record<string, unknown>; status: string; attempts: number }>(`SELECT * FROM outbox_messages WHERE id = $1`, [id])).rows[0];
@@ -200,12 +204,18 @@ export async function deliverOutbox(ctx: AppContext, job: ClaimedJob) {
     }
   }
   const tctx = await templateContext(ctx);
+  // Mail to recipients about a transfer sent from a shared address comes from that address, and replies go to it.
+  let from: { name: string; address: string } | undefined;
+  if (m.transfer_id && RECIPIENT_FACING.has(m.kind)) {
+    const sa = (await ctx.db.query<{ send_as_email: string | null; send_as_name: string | null }>(`SELECT send_as_email::text AS send_as_email, send_as_name FROM transfers WHERE id = $1`, [m.transfer_id])).rows[0];
+    if (sa?.send_as_email) from = { name: sa.send_as_name || sa.send_as_email, address: sa.send_as_email };
+  }
   const all = { ...templates, ...requestTemplates } as Record<string, (c: TemplateContext, d: never) => { subject: string; text: string; html: string }>;
   const render = all[m.kind]!;
   const rendered = render(tctx, m.data as never);
   await ctx.db.query(`UPDATE outbox_messages SET status = 'sending', attempts = attempts + 1 WHERE id = $1`, [m.id]);
   try {
-    const res = await ctx.mailer.send({ to: m.to_email, subject: rendered.subject, text: rendered.text, html: rendered.html, headers: { 'X-SecureSend-Outbox': String(m.id), 'Auto-Submitted': 'auto-generated' } });
+    const res = await ctx.mailer.send({ to: m.to_email, from, replyTo: from?.address, subject: rendered.subject, text: rendered.text, html: rendered.html, headers: { 'X-SecureSend-Outbox': String(m.id), 'Auto-Submitted': 'auto-generated' } });
     await ctx.db.tx(async (c) => {
       // Scrub secrets (links carrying invitation tokens, one-time codes) once the message has left the system.
       await c.query(`UPDATE outbox_messages SET status = 'sent', sent_at = now(), provider_response = $2, data = (data - 'code' - 'link') || '{"redacted":true}'::jsonb WHERE id = $1`, [m.id, res.response]);
@@ -245,7 +255,7 @@ export async function notifyExpiring(ctx: AppContext, job: ClaimedJob) {
         // A reminder needs a fresh link: rotate the token so the reminder carries a valid URL.
         const token = randomToken(32);
         await c.query(`UPDATE recipient_grants SET token_hash = $2 WHERE id = $1`, [g.id, sha256(token)]);
-        await queueEmail(c, { kind: 'expiring_soon_recipient', to: g.email, transferId: t.id, grantId: g.id, data: { senderName: sender.display_name || sender.email, link: recipientLink(ctx, token), expiresAt: new Date(t.expires_at).toISOString() }, dedupeKey: `remind:${g.id}:${new Date(t.expires_at).getTime()}` });
+        await queueEmail(c, { kind: 'expiring_soon_recipient', to: g.email, transferId: t.id, grantId: g.id, data: { senderName: publicSender(t, sender).display_name || sender.email, link: recipientLink(ctx, token), expiresAt: new Date(t.expires_at).toISOString() }, dedupeKey: `remind:${g.id}:${new Date(t.expires_at).getTime()}` });
       }
     }
   });

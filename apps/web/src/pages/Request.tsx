@@ -5,6 +5,7 @@ import type { TransferDetail, TransferPolicy } from '@securesend/shared';
 import { post, get, errorMessage } from '../api';
 import { Picker } from '../components/Picker';
 import { PeopleInput, EMAIL_RE } from '../components/PeopleInput';
+import { SendAsControl, type SendAsChoice } from '../components/SendAs';
 import { fmtLong, toLocalInput, fromLocalInput } from '../lib/time';
 import { peopleLabel, refCode } from '../lib/labels';
 import { RecentSends } from './Sent';
@@ -19,10 +20,11 @@ const DAYS: Record<Exclude<Preset, 'custom'>, number> = { '1d': 1, '3d': 3, '7d'
  */
 export default function RequestPage() {
   const qc = useQueryClient();
-  const policyQ = useQuery({ queryKey: ['transfer-policy'], queryFn: () => get<{ transferPolicy: TransferPolicy }>('/api/transfers/policy') });
+  const policyQ = useQuery({ queryKey: ['transfer-policy'], queryFn: () => get<{ transferPolicy: TransferPolicy; sendAs?: SendAsChoice[] }>('/api/transfers/policy') });
   const tp = policyQ.data?.transferPolicy;
   const [emails, setEmails] = useState<string[]>([]);
   const [title, setTitle] = useState('');
+  const [sendAsId, setSendAsId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [showNote, setShowNote] = useState(false);
   const [preset, setPreset] = useState<Preset>('7d');
@@ -70,7 +72,7 @@ export default function RequestPage() {
     setBusy(true);
     setErr(null);
     try {
-      const r = await post<TransferDetail>('/api/requests', { title: title.trim(), message, emails, expiresAt: closesIso ?? undefined });
+      const r = await post<TransferDetail>('/api/requests', { title: title.trim(), message, emails, expiresAt: closesIso ?? undefined, sendAsIdentityId: sendAsId });
       setSent(r);
       void qc.invalidateQueries({ queryKey: ['transfers'] });
       if (live.current) live.current.textContent = `Request sent to ${emails.join(', ')}.`;
@@ -139,6 +141,7 @@ export default function RequestPage() {
           <h1 id="req-h" style={{ fontSize: '1.5rem', margin: '0 0 4px' }}>Ask someone to send you files</h1>
           <p className="muted" style={{ margin: 0 }}>They get a personal link. Only the people you name can use it, and only you can open what they send.</p>
         </div>
+        <SendAsControl choices={policyQ.data?.sendAs ?? []} value={sendAsId} onChange={setSendAsId} label="As" verb="Ask" />
         <div className="composer-line">
           <label htmlFor="req-from">From</label>
           <PeopleInput id="req-from" inputRef={from} value={emails} onChange={setEmails} invalid={notPermitted} ariaLabel="Who should send the files" placeholder="Email addresses of the people you are asking" />

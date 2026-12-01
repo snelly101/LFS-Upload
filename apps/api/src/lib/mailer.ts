@@ -10,6 +10,9 @@ export interface MailMessage {
   text: string;
   html: string;
   headers?: Record<string, string>;
+  /** Send from this address instead of the service's own (a shared address an administrator has set up). */
+  from?: { name: string; address: string };
+  replyTo?: string;
 }
 
 export interface MailResult {
@@ -46,7 +49,7 @@ export class FileMailer implements Mailer {
   async send(msg: MailMessage): Promise<MailResult> {
     await fs.mkdir(this.dir, { recursive: true });
     const name = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.eml`;
-    const raw = [`To: ${msg.to}`, `Subject: ${msg.subject}`, 'Content-Type: text/plain; charset=utf-8', '', msg.text, '', '--- html ---', msg.html].join('\n');
+    const raw = [...(msg.from ? [`From: ${msg.from.name} <${msg.from.address}>`] : []), `To: ${msg.to}`, `Subject: ${msg.subject}`, 'Content-Type: text/plain; charset=utf-8', '', msg.text, '', '--- html ---', msg.html].join('\n');
     await fs.writeFile(path.join(this.dir, name), raw, { mode: 0o600 });
     return { accepted: true, response: `file:${name}` };
   }
@@ -91,7 +94,7 @@ export class SmtpMailer implements Mailer {
 
   async send(msg: MailMessage): Promise<MailResult> {
     const { t, from, replyTo } = await this.getTransport();
-    const info = await t.sendMail({ from, replyTo, to: msg.to, subject: msg.subject, text: msg.text, html: msg.html, headers: msg.headers });
+    const info = await t.sendMail({ from: msg.from ?? from, replyTo: msg.replyTo ?? replyTo, to: msg.to, subject: msg.subject, text: msg.text, html: msg.html, headers: msg.headers });
     return { accepted: (info.accepted?.length ?? 0) > 0, response: String(info.response ?? '').slice(0, 200) };
   }
 

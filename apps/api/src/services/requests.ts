@@ -8,6 +8,7 @@ import { randomToken, sha256 } from '../lib/crypto.js';
 import { computeEffectivePolicy } from '../lib/settings.js';
 import type { RecipientInboundView } from '@securesend/shared';
 import * as T from './transfers.js';
+import { publicSender, resolveSendAs } from './sendAs.js';
 import type { GrantLookup, RecipientSessionRow } from './recipients.js';
 
 /**
@@ -22,6 +23,8 @@ export const CreateRequestSchema = z.object({
   message: z.string().max(4000).default(''),
   emails: T.RecipientsSchema,
   expiresAt: z.string().datetime().optional(),
+  /** Ask from a shared address the caller has been given; null = ask as yourself. */
+  sendAsIdentityId: z.string().uuid().nullable().optional(),
 });
 
 export async function createFileRequest(ctx: AppContext, q: Queryable, user: { id: string; email: string; display_name: string }, input: z.infer<typeof CreateRequestSchema>, a: T.ActorInfo): Promise<T.TransferRow> {
@@ -35,17 +38,18 @@ export async function createFileRequest(ctx: AppContext, q: Queryable, user: { i
   if (expiresAt > maxExpiry) throw badRequest(`The closing date cannot be later than ${tp.maxExpiryHours} hours from now`, 'expiry_too_late', { maxExpiresAt: maxExpiry.toISOString() });
   const emails = [...new Set(input.emails.map((e) => e.trim().toLowerCase()))];
   await T.checkRecipientPolicy(ctx, emails, 0);
+  const sendAs = await resolveSendAs(q, user.id, input.sendAsIdentityId);
   const policyVersionId = await ctx.settings.latestPolicyVersionId(q);
   // Contributors are always verified: a bearer link would make this an anonymous upload endpoint.
   const eff = { ...computeEffectivePolicy(s, { verificationMode: 'required' }, policyVersionId), verificationMode: 'required' as const };
   const t = (
     await q.query<T.TransferRow>(
-      `INSERT INTO transfers(sender_id, sender_email_at_event, title, message, status, direction, verification_mode, expires_at, sent_at, notify_prefs, policy_version_id, effective_policy, search_text)
-       VALUES ($1,$2,$3,$4,'active','inbound','required',$5,$6,'{}'::jsonb,$7,$8,$9) RETURNING *`,
-      [user.id, user.email, input.title, input.message, expiresAt, now, policyVersionId, JSON.stringify(eff), [input.title, ...emails].join(' ').toLowerCase()],
+      `INSERT INTO transfers(sender_id, sender_email_at_event, title, message, status, direction, verification_mode, expires_at, sent_at, notify_prefs, policy_version_id, effective_policy, search_text, send_as_identity_id, send_as_email, send_as_name)
+       VALUES ($1,$2,$3,$4,'active','inbound','required',$5,$6,'{}'::jsonb,$7,$8,$9,$10,$11,$12) RETURNING *`,
+      [user.id, user.email, input.title, input.message, expiresAt, now, policyVersionId, JSON.stringify(eff), [input.title, ...emails].join(' ').toLowerCase(), sendAs?.id ?? null, sendAs?.email ?? null, sendAs?.displayName ?? null],
     )
   ).rows[0]!;
-  await audit(q, { ...a, eventType: 'request.created', transferId: t.id, details: { contributors: emails.length, expiresAt: expiresAt.toISOString(), policyVersionId } });
+  await audit(q, { ...a, eventType: 'request.created', transferId: t.id, details: { contributors: emails.length, expiresAt: expiresAt.toISOString(), policyVersionId, ...(sendAs ? { sentFrom: sendAs.email } : {}) } });
   for (const email of emails) {
     const token = randomToken(32);
     const g = (await q.query<{ id: string; email: string }>(`INSERT INTO recipient_grants(transfer_id, email, token_hash, status, invited_at, added_by) VALUES ($1,$2,$3,'invited',$4,$5) RETURNING id, email`, [t.id, email, sha256(token), now, user.id])).rows[0]!;
@@ -124,7 +128,7 @@ export async function inboundView(ctx: AppContext, q: Queryable, l: NonNullable<
   const { grant, transfer } = l;
   const st = await ctx.settings.all();
   const tp = st.transferPolicy;
-  const requester = (await q.query<{ display_name: string; email: string }>(`SELECT display_name, email FROM users WHERE id = $1`, [transfer.sender_id])).rows[0]!;
+  const requester = publicSender(transfer, (await q.query<{ display_name: string; email: string }>(`SELECT display_name, email FROM users WHERE id = $1`, [transfer.sender_id])).rows[0]!);
   const mine = (
     await q.query<{ id: string; display_name: string; size_bytes: number; uploaded_bytes: number; upload_status: string; scan_status: string; storage_state: string }>(
       `SELECT id, display_name, size_bytes, uploaded_bytes, upload_status::text, scan_status::text, storage_state::text FROM transfer_files

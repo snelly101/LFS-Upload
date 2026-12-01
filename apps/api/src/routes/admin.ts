@@ -233,6 +233,98 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
     return { ok: true };
   });
 
+  // ------------------------------------------------------------ shared sending addresses
+  // An address staff may send from instead of their own, and exactly who may use it. Membership is the
+  // control: the composer only offers what GET /api/transfers/policy returns, and every create, edit
+  // and send re-checks it server-side.
+  const listIdentities = async () => {
+    const ids = await ctx.db.query<{ id: string; email: string; display_name: string; enabled: boolean; created_at: Date }>(`SELECT id, email::text AS email, display_name, enabled, created_at FROM sender_identities ORDER BY display_name, email`);
+    const members = await ctx.db.query<{ identity_id: string; id: string; email: string; display_name: string }>(
+      `SELECT m.identity_id, u.id, u.email::text AS email, u.display_name FROM sender_identity_members m JOIN users u ON u.id = m.user_id ORDER BY u.email`,
+    );
+    return ids.rows.map((i) => ({
+      id: i.id,
+      email: i.email,
+      displayName: i.display_name,
+      enabled: i.enabled,
+      createdAt: i.created_at,
+      members: members.rows.filter((m) => m.identity_id === i.id).map((m) => ({ id: m.id, email: m.email, displayName: m.display_name })),
+    }));
+  };
+  const identityId = z.object({ id: z.string().uuid() });
+
+  app.get('/api/admin/sender-identities', admin, async () => ({ identities: await listIdentities() }));
+
+  app.post('/api/admin/sender-identities', adminRecent, async (req, reply) => {
+    const body = z.object({ email: z.string().trim().toLowerCase().email().max(254), displayName: z.string().trim().min(1).max(120) }).parse(req.body);
+    const dup = await ctx.db.query(`SELECT 1 FROM sender_identities WHERE email = $1`, [body.email]);
+    if (dup.rowCount) throw conflict('That address has already been added', 'duplicate');
+    const id = await ctx.db.tx(async (c) => {
+      const r = await c.query<{ id: string }>(`INSERT INTO sender_identities(email, display_name, created_by) VALUES ($1,$2,$3) RETURNING id`, [body.email, body.displayName, req.auth!.user.id]);
+      await audit(c, { ...actor(req), eventType: 'admin.send_as_created', details: { address: body.email, displayName: body.displayName } });
+      return r.rows[0]!.id;
+    });
+    reply.code(201);
+    return { identity: (await listIdentities()).find((i) => i.id === id) };
+  });
+
+  app.patch('/api/admin/sender-identities/:id', adminRecent, async (req) => {
+    const { id } = identityId.parse(req.params);
+    const body = z.object({ displayName: z.string().trim().min(1).max(120).optional(), enabled: z.boolean().optional(), memberIds: z.array(z.string().uuid()).max(500).optional() }).parse(req.body);
+    await ctx.db.tx(async (c) => {
+      const cur = (await c.query<{ email: string; display_name: string; enabled: boolean }>(`SELECT email::text AS email, display_name, enabled FROM sender_identities WHERE id = $1 FOR UPDATE`, [id])).rows[0];
+      if (!cur) throw notFound('Address not found');
+      const details: Record<string, unknown> = { address: cur.email };
+      if (body.displayName !== undefined && body.displayName !== cur.display_name) details.displayName = body.displayName;
+      if (body.enabled !== undefined && body.enabled !== cur.enabled) details.enabled = body.enabled;
+      await c.query(`UPDATE sender_identities SET display_name = COALESCE($2, display_name), enabled = COALESCE($3, enabled) WHERE id = $1`, [id, body.displayName ?? null, body.enabled ?? null]);
+      if (body.memberIds) {
+        const want = [...new Set(body.memberIds)];
+        // Only people who can send at all may be given a shared address.
+        const ok = await c.query<{ id: string; email: string }>(`SELECT id, email::text AS email FROM users WHERE id = ANY($1::uuid[]) AND role IN ('sender','admin')`, [want]);
+        if (ok.rowCount !== want.length) throw badRequest('Only people with the sender or administrator role can be given a shared address', 'not_a_sender');
+        const before = await c.query<{ id: string; email: string }>(`SELECT u.id, u.email::text AS email FROM sender_identity_members m JOIN users u ON u.id = m.user_id WHERE m.identity_id = $1`, [id]);
+        const had = new Set(before.rows.map((r) => r.id));
+        const added = ok.rows.filter((u) => !had.has(u.id));
+        const removed = before.rows.filter((u) => !want.includes(u.id));
+        for (const u of added) await c.query(`INSERT INTO sender_identity_members(identity_id, user_id, added_by) VALUES ($1,$2,$3)`, [id, u.id, req.auth!.user.id]);
+        if (removed.length) await c.query(`DELETE FROM sender_identity_members WHERE identity_id = $1 AND user_id = ANY($2::uuid[])`, [id, removed.map((u) => u.id)]);
+        if (added.length) details.allowed = added.map((u) => u.email);
+        if (removed.length) details.withdrawn = removed.map((u) => u.email);
+      }
+      if (Object.keys(details).length > 1) await audit(c, { ...actor(req), eventType: 'admin.send_as_updated', details });
+    });
+    return { identity: (await listIdentities()).find((i) => i.id === id) };
+  });
+
+  app.delete('/api/admin/sender-identities/:id', adminRecent, async (req) => {
+    const { id } = identityId.parse(req.params);
+    await ctx.db.tx(async (c) => {
+      const r = await c.query<{ email: string }>(`DELETE FROM sender_identities WHERE id = $1 RETURNING email::text AS email`, [id]);
+      if (!r.rowCount) throw notFound('Address not found');
+      await audit(c, { ...actor(req), eventType: 'admin.send_as_deleted', details: { address: r.rows[0]!.email } });
+    });
+    return { ok: true };
+  });
+
+  /** Proves the mail server accepts this From address. The message only ever goes to the administrator asking. */
+  app.post('/api/admin/sender-identities/:id/test', adminRecent, async (req) => {
+    const { id } = identityId.parse(req.params);
+    const i = (await ctx.db.query<{ email: string; display_name: string }>(`SELECT email::text AS email, display_name FROM sender_identities WHERE id = $1`, [id])).rows[0];
+    if (!i) throw notFound('Address not found');
+    const to = req.auth!.user.email;
+    const rendered = templates.test_message(await templateContext(ctx), { requestedBy: to });
+    try {
+      const res = await ctx.mailer.send({ to, from: { name: i.display_name, address: i.email }, replyTo: i.email, subject: rendered.subject, text: rendered.text, html: rendered.html });
+      await audit(ctx.db, { ...actor(req), eventType: 'admin.send_as_test', details: { address: i.email, to, response: res.response } });
+      return { ok: true, to, response: res.response };
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      await audit(ctx.db, { ...actor(req), eventType: 'admin.send_as_test', outcome: 'failure', details: { address: i.email, error: message.slice(0, 300) } });
+      return { ok: false, to, error: message.slice(0, 300) };
+    }
+  });
+
   // ------------------------------------------------------------ system health
   app.get('/api/admin/health', admin, async () => {
     const disk = await ctx.storage.diskUsage();

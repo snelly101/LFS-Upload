@@ -101,6 +101,7 @@ export function TransferDetailPage() {
         <span>{isLive ? <>Available until <strong>{fmtLong(d.expiresAt)}</strong> ({countdown(d.expiresAt)})</> : <>Expiry was {fmtLong(d.expiresAt)}</>}</span>
         <span>{d.verificationMode === 'required' ? 'Email code required' : 'No verification (bearer link)'}</span>
         {d.downloadLimitPerRecipient !== null && <span>Max {d.downloadLimitPerRecipient} download{d.downloadLimitPerRecipient === 1 ? '' : 's'} per recipient per file</span>}
+        {d.sendAs && <span>Sent from <strong>{d.sendAs.email}</strong></span>}
         <span className="ref">REF {refCode(d.id)}</span>
       </p>
       <div className="actions">

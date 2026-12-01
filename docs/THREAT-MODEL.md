@@ -63,3 +63,19 @@ as follows (details and tests in FILE-REQUESTS.md):
 | Staff or administrators browsing received content | Only the requesting member of staff can download; there is no administrator route; every owner download is audited. |
 | Storage exhaustion by an outsider | Same per-file, per-transfer, quota and disk-headroom limits as staff uploads, charged to the requester; rate limits on registration and upload. |
 | Upload-session hijack across endpoints | Staff and contributor upload endpoints each refuse the other's upload ids; ids are random and checked against the session's grant. |
+
+## Shared sending addresses
+A member of staff who has been given a shared address can send from it, so recipients see a team
+instead of a person (details in SHARED-ADDRESSES.md). The risks this adds, and how they are handled:
+* **Someone uses an address they were not given.** Membership is set only by an administrator (recent
+  sign-in required, audited) and checked on the server when a transfer is created, edited and sent;
+  the browser's tick box is not the control (test 21).
+* **Permission is withdrawn while a draft exists.** The check is repeated at the moment of sending and
+  the send is refused (test 21).
+* **Accountability is lost behind the team name.** The transfer still belongs to the member of staff
+  and the audit log records them as the sender, with the shared address noted.
+* **The address is used to deceive recipients.** Only an administrator can add an address, and whether
+  mail from it is accepted and trusted is decided by the mail provider and the domain's SPF/DKIM. The
+  test button sends only to the administrator pressing it.
+* **Residual:** anyone on the list can send anything policy allows from the shared address; there is no
+  second approval. Recipients are not told which member of staff sent it.

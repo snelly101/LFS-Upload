@@ -3,6 +3,7 @@ import { NavLink, Route, Routes } from 'react-router';
 import { AuditSection, BrandingSection, IdentitySection, NotificationsSection, StorageSection, TransferPolicySection, VerificationSection } from './Settings';
 import { HealthPage } from './Health';
 import { UsersPage } from './Users';
+import { SharedAddressesPage } from './SharedAddresses';
 
 /** Administration: its own chunk, grouped by what an administrator is trying to do. */
 export default function AdminArea() {
@@ -18,6 +19,7 @@ export default function AdminArea() {
         <NavLink to="/admin/identity">Sign-in</NavLink>
         <span className="group">Messages</span>
         <NavLink to="/admin/notifications">Email and notices</NavLink>
+        <NavLink to="/admin/shared-addresses">Shared sending addresses</NavLink>
         <span className="group">Data</span>
         <NavLink to="/admin/storage">Storage and deletion</NavLink>
         <NavLink to="/admin/audit">Audit and privacy</NavLink>
@@ -34,6 +36,7 @@ export default function AdminArea() {
             <Route path="verification" element={<VerificationSection />} />
             <Route path="identity" element={<IdentitySection />} />
             <Route path="notifications" element={<NotificationsSection />} />
+            <Route path="shared-addresses" element={<SharedAddressesPage />} />
             <Route path="storage" element={<StorageSection />} />
             <Route path="audit" element={<AuditSection />} />
             <Route path="branding" element={<BrandingSection />} />

@@ -1430,6 +1430,33 @@ details.history[open] > :not(summary) {
   gap: 8px 14px;
 }
 
+.composer-line.sendas .check {
+  margin: 6px 0 4px 6px;
+}
+.composer-line.sendas .select {
+  max-width: 440px;
+}
+.member-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.member-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pick-list {
+  max-height: min(46vh, 380px);
+  overflow-y: auto;
+  padding: 2px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
 /* ================================================================== responsive */
 @media (max-width: 900px) {
   .admin-layout {

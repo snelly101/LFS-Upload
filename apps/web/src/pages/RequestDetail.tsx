@@ -106,6 +106,7 @@ export function RequestDetail({ d }: { d: TransferDetail }) {
           {open ? <>Open until <strong>{fmtLong(d.expiresAt)}</strong> ({countdown(d.expiresAt)})</> : isLive ? <>Closed to new files {fmt(d.closedAt)} · kept until <strong>{fmtLong(d.expiresAt)}</strong></> : <>Closing date was {fmtLong(d.expiresAt)}</>}
         </span>
         <span>Email code always required</span>
+        {d.sendAs && <span>Asked from <strong>{d.sendAs.email}</strong></span>}
         <span className="ref">REF {refCode(d.id)}</span>
       </p>
       <div className="actions">

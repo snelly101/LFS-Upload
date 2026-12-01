@@ -5,6 +5,7 @@ import { audit, type AuditInput } from '../lib/audit.js';
 import { hmacSha256, randomNumericCode, randomToken, safeEqual, sha256 } from '../lib/crypto.js';
 import { isAccessible, type TransferRow } from './transfers.js';
 import { queueEmail, inApp } from './notifications.js';
+import { publicSender } from './sendAs.js';
 import type { RecipientAuthorisedView, RecipientPublicView } from '@securesend/shared';
 
 export interface GrantRow {
@@ -111,7 +112,7 @@ export async function requestCode(ctx: AppContext, q: Queryable, l: NonNullable<
     `INSERT INTO recipient_verifications(grant_id, code_hash, issued_at, expires_at, max_attempts, ip_prefix) VALUES ($1,$2,$3,$4,$5,$6)`,
     [grant.id, codeHash, now, new Date(now.getTime() + ttl * 1000), eff.maxAttempts ?? vp.maxAttempts, a.ipPrefix ?? null],
   );
-  const sender = (await q.query<{ display_name: string; email: string }>(`SELECT display_name, email FROM users WHERE id = $1`, [transfer.sender_id])).rows[0]!;
+  const sender = publicSender(transfer, (await q.query<{ display_name: string; email: string }>(`SELECT display_name, email FROM users WHERE id = $1`, [transfer.sender_id])).rows[0]!);
   await queueEmail(q, {
     kind: 'verification_code',
     to: grant.email,
@@ -206,7 +207,7 @@ export async function loadRecipientSession(ctx: AppContext, q: Queryable, l: Non
 
 export async function authorisedView(ctx: AppContext, q: Queryable, l: NonNullable<GrantLookup>, s: RecipientSessionRow): Promise<RecipientAuthorisedView> {
   const { grant, transfer } = l;
-  const sender = (await q.query<{ display_name: string; email: string }>(`SELECT display_name, email FROM users WHERE id = $1`, [transfer.sender_id])).rows[0]!;
+  const sender = publicSender(transfer, (await q.query<{ display_name: string; email: string }>(`SELECT display_name, email FROM users WHERE id = $1`, [transfer.sender_id])).rows[0]!);
   const files = (
     await q.query<{ id: string; display_name: string; size_bytes: number }>(
       `SELECT id, display_name, size_bytes FROM transfer_files WHERE transfer_id = $1 AND upload_status = 'finalised' AND storage_state = 'released' ORDER BY created_at`,

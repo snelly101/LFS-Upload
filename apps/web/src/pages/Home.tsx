@@ -6,6 +6,7 @@ import { formatBytes, formatDuration, formatRate, type TransferDetail, type Tran
 import { get, post, patch, put, del, errorMessage } from '../api';
 import { Picker } from '../components/Picker';
 import { Icon, FileIcon } from '../components/Icon';
+import { SendAsControl, type SendAsChoice } from '../components/SendAs';
 import { fmtLong, toLocalInput, fromLocalInput } from '../lib/time';
 import { peopleLabel, refCode } from '../lib/labels';
 import { useAuth } from '../auth/AuthContext';
@@ -21,6 +22,8 @@ interface PolicyResponse {
   /** Largest file that can actually be sent (the scanner limit unless unscanned release is allowed). */
   effectiveMaxFileBytes?: number;
   scanLimited?: boolean;
+  /** Shared addresses this person may send from; empty for most people. */
+  sendAs?: SendAsChoice[];
 }
 
 interface LocalUpload {
@@ -85,6 +88,7 @@ export function HomePage() {
   const [notify, setNotify] = useState<NotifyPreset>(remembered().notify ?? 'first');
   const [extraPrefs, setExtraPrefs] = useState<Record<string, boolean>>({});
   const [limit, setLimit] = useState('');
+  const [sendAsId, setSendAsId] = useState<string | null>(null);
   const [emails, setEmails] = useState<string[]>([]);
   const [emailDraft, setEmailDraft] = useState('');
   const [suggestIdx, setSuggestIdx] = useState(0);
@@ -132,6 +136,7 @@ export function HomePage() {
         setCustomExpiry(toLocalInput(t.expiresAt));
         setVerification(t.verificationMode);
         setLimit(t.downloadLimitPerRecipient === null ? '' : String(t.downloadLimitPerRecipient));
+        setSendAsId(policy.sendAs?.find((c) => c.email === t.sendAs?.email)?.id ?? null);
         setEmails(t.grants.filter((g) => g.status !== 'revoked').map((g) => g.email));
         setUploads(
           t.files.map((f) => ({
@@ -175,8 +180,9 @@ export function HomePage() {
       verificationMode: verification,
       downloadLimitPerRecipient: limit === '' ? null : Number(limit),
       notifyPrefs: prefs,
+      sendAsIdentityId: sendAsId,
     }),
-    [title, message, expiryIso, verification, limit, prefs, uploads],
+    [title, message, expiryIso, verification, limit, prefs, uploads, sendAsId],
   );
 
   const ensureTransfer = useCallback(async (): Promise<TransferDetail> => {
@@ -487,7 +493,7 @@ export function HomePage() {
     }, 800);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [title, message, expiryIso, verification, limit, prefs]);
+  }, [title, message, expiryIso, verification, limit, prefs, sendAsId]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -510,6 +516,7 @@ export function HomePage() {
             <p>
               {sent.fileCount} file{sent.fileCount === 1 ? '' : 's'}, {formatBytes(sent.totalBytes)} · available until <strong>{fmtLong(sent.expiresAt)}</strong>, then deleted.
             </p>
+            {sent.sendAs && <p>Sent from <strong>{sent.sendAs.email}</strong> as “{sent.sendAs.name}”. Your own name and address are not shown to the recipient.</p>}
             <p className="row" style={{ marginTop: 18, marginBottom: 0 }}>
               <Link to={`/sent/${sent.id}`} className="btn btn-primary">Track it<Icon name="arrow-right" /></Link>
               <button type="button" className="btn" onClick={() => window.location.assign('/')}>Send more files</button>
@@ -540,8 +547,9 @@ export function HomePage() {
   ];
   const notifyWord = notifyChoices.find((c) => c.value === notify)!.label.toLowerCase();
   const verifyLocked = !!policy?.verification.locked;
+  const sendAsChoice = policy?.sendAs?.find((c) => c.id === sendAsId) ?? null;
   const summary = expiryIso && emails.length
-    ? `Only ${emails.length === 1 ? `1 recipient (${emails[0]})` : `these ${emails.length} recipients`} can download. ${verification === 'required' ? 'Email verification required.' : 'No verification: anyone holding a link can download.'} Available until ${fmtLong(expiryIso)}.`
+    ? `Only ${emails.length === 1 ? `1 recipient (${emails[0]})` : `these ${emails.length} recipients`} can download. ${verification === 'required' ? 'Email verification required.' : 'No verification: anyone holding a link can download.'} Available until ${fmtLong(expiryIso)}.${sendAsChoice ? ` Sent from ${sendAsChoice.email}.` : ''}`
     : null;
 
   return (
@@ -639,6 +647,7 @@ export function HomePage() {
             <button type="button" className="addmore" onClick={() => fileInput.current?.click()}><Icon name="plus" size={16} />Add more files</button>
           </div>
 
+          <SendAsControl choices={policy?.sendAs ?? []} value={sendAsId} onChange={setSendAsId} label="From" verb="Send" />
           <div className="composer-line">
             <label htmlFor="recipients">To</label>
             <div style={{ position: 'relative' }}>

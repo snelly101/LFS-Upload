@@ -73,6 +73,8 @@ export interface TransferSummary {
   lastActivityAt: string | null;
   lastActivityType: string | null;
   senderEmail: string;
+  /** Set when the transfer was sent from a shared address: what recipients are shown instead of the staff member. */
+  sendAs?: { email: string; name: string } | null;
   downloadsCompleted: number;
   recipientsCompleted: number;
 }

@@ -1,7 +1,7 @@
 # Development
 
 ## Prerequisites
-Node 22, pnpm 10 (`corepack enable`), PostgreSQL 16, ClamAV (`clamd`) for real scan tests, Chromium via
+Node 26 (22.12 or newer works), pnpm 10 (`corepack enable`), PostgreSQL 16, ClamAV (`clamd`) for real scan tests, Chromium via
 Playwright for browser tests.
 
 ```bash

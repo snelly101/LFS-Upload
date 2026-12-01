@@ -46,7 +46,7 @@ jobs:
       - uses: pnpm/action-setup@v6 # version comes from "packageManager" in package.json (pnpm 10.28.0)
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 26 # keep in step with deploy/Dockerfile
           cache: pnpm
 
       - name: Install dependencies

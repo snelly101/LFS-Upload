@@ -9,7 +9,7 @@ The product name, organisation name, logo and accent colour are configurable in 
 
 | | |
 |---|---|
-| Stack | Node 22 · TypeScript · Fastify 5 · PostgreSQL 16 · tus resumable uploads · ClamAV · React 19 · Caddy |
+| Stack | Node 26 · TypeScript · Fastify 5 · PostgreSQL 16 · tus resumable uploads · ClamAV · React 19 · Caddy |
 | Deploy | `deploy/docker-compose.yml` (api, worker, db, clamav, caddy) – see `docs/INSTALL.md` |
 | Develop | `docs/DEVELOPMENT.md` |
 | Security | `docs/THREAT-MODEL.md`, `docs/ASVS-MAP.md`, `docs/PRIVACY-DECISIONS.md` |

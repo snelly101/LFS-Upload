@@ -7,7 +7,7 @@ self-hosted large-file dispatch application for Together Housing.
 
 | Layer | Choice | Why / tradeoff |
 |---|---|---|
-| Runtime | Node.js 22 LTS, TypeScript 5.9 | One language across API, worker and UI. Streams are first-class, which the data path depends on. |
+| Runtime | Node.js 26 LTS, TypeScript 5.9 | One language across API, worker and UI. Streams are first-class, which the data path depends on. |
 | HTTP/API | Fastify 5 | Mature, fast, schema-validated routing, raw-socket access for streaming. Upload bytes are handed to the tus handler on the raw Node request so no framework body parser touches them. |
 | Resumable upload | tus protocol via `@tus/server` + `@tus/file-store` | Maintained reference implementation of a public protocol. Client (`tus-js-client`) resumes after refresh/network loss. Our hooks enforce ownership, limits, naming and quota. |
 | Database | PostgreSQL 16 | Transactions, row locks and advisory locks give us atomic grant/allowance/state transitions. Also hosts the job queue and outbox so state changes and job enqueueing commit together. |

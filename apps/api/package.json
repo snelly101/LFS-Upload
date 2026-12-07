@@ -43,7 +43,7 @@
     "@types/pg": "8.23.1",
     "@types/smtp-server": "3.5.13",
     "pino-pretty": "13.2.0",
-    "smtp-server": "3.21.3",
+    "smtp-server": "3.21.9",
     "tsx": "4.23.15",
     "typescript": "5.9.3",
     "vitest": "3.2.7"

@@ -8,6 +8,7 @@ import { ClamdScanner, FakeScanner, type Scanner } from './lib/scanner.js';
 import { ActiveStreams } from './lib/activeStreams.js';
 import { SettingsService } from './lib/settings.js';
 import { createMailer, type Mailer } from './lib/mailer.js';
+import { createSmsSender, type SmsSender } from './lib/sms.js';
 import type { AppContext } from './context.js';
 
 export interface BootstrapOverrides {
@@ -15,6 +16,7 @@ export interface BootstrapOverrides {
   clock?: Clock;
   scanner?: Scanner;
   mailer?: Mailer;
+  sms?: SmsSender;
   env?: NodeJS.ProcessEnv;
   runMigrations?: boolean;
   /** Tests: capture log output. */
@@ -45,5 +47,6 @@ export async function createContext(o: BootstrapOverrides = {}): Promise<AppCont
   }
   const mailer = o.mailer ?? createMailer(config, settings);
   if (config.isProd && config.MAIL_TRANSPORT !== 'smtp') throw new Error('Production requires MAIL_TRANSPORT=smtp');
-  return { config, db, clock: o.clock ?? systemClock, storage, scanner, streams: new ActiveStreams(), settings, mailer, log };
+  const sms = o.sms ?? createSmsSender(config, settings);
+  return { config, db, clock: o.clock ?? systemClock, storage, scanner, streams: new ActiveStreams(), settings, mailer, sms, log };
 }

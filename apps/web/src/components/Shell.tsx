@@ -39,6 +39,8 @@ export function Shell() {
   const notif = useQuery({ queryKey: ['notifications'], queryFn: () => get<{ unread: number }>('/api/notifications'), enabled: signedIn, refetchInterval: poll });
   // The "Request" destination only exists while the administrator allows file requests.
   const policy = useQuery({ queryKey: ['transfer-policy'], queryFn: () => get<{ transferPolicy: { allowFileRequests?: boolean } }>('/api/transfers/policy'), enabled: signedIn && me?.user?.role !== 'auditor', staleTime: 60_000 });
+  // "Verify" only exists for people allowed to text verification codes to callers.
+  const verify = useQuery({ queryKey: ['caller-check-status'], queryFn: () => get<{ available: boolean }>('/api/caller-checks/status'), enabled: signedIn && me?.user?.role !== 'auditor', staleTime: 60_000 });
   if (loading) return <div className="loading" role="status">Loading…</div>;
   if (!me?.user) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname)}`} replace />;
   if (me.user.authLevel !== 'full') return <Navigate to="/login" replace />;
@@ -60,6 +62,7 @@ export function Shell() {
           {canSend && <NavLink to="/" end><Icon name="send" /><span>Send</span></NavLink>}
           {canSend && policy.data?.transferPolicy.allowFileRequests !== false && policy.data && <NavLink to="/request"><Icon name="inbox" /><span>Request</span></NavLink>}
           {canSend && <NavLink to="/sent"><Icon name="list" /><span>Sent</span></NavLink>}
+          {canSend && verify.data?.available && <NavLink to="/verify"><Icon name="phone" /><span>Verify</span></NavLink>}
           {!canSend && <NavLink to="/activity"><Icon name="activity" /><span>Activity</span></NavLink>}
           {user.role === 'admin' && <NavLink to="/admin" aria-current={isAdminArea ? 'page' : undefined}><Icon name="sliders" /><span>Admin</span></NavLink>}
         </nav>

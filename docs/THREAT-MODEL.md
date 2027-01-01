@@ -79,3 +79,18 @@ instead of a person (details in SHARED-ADDRESSES.md). The risks this adds, and h
   test button sends only to the administrator pressing it.
 * **Residual:** anyone on the list can send anything policy allows from the shared address; there is no
   second approval. Recipients are not told which member of staff sent it.
+
+## Caller verification by text message
+Staff can text a one-time code to a caller's mobile and check the code read back (CALLER-VERIFICATION.md).
+* **A member of staff records a check that never happened.** The server compares the code and staff
+  never see it; only a keyed hash is stored (test 23).
+* **The code is guessed.** Six digits, capped wrong tries, short life; a closed check cannot be reopened (test 23).
+* **The service is used to pester or to run up cost.** Per-number, per-person and whole-organisation
+  limits, an allow-list of number prefixes (UK mobiles by default) and fixed message wording (test 23).
+* **Phone numbers accumulate.** The full number is erased when a check ends; the audit log holds it masked (test 23).
+* **The provider key is exposed.** Stored encrypted, never returned, never in errors or logs (test 23b).
+* **Residual:** a match shows possession of the phone at that moment, not identity. SIM-swap fraud,
+  a shared or stolen phone, or staff using a number supplied by the caller all defeat it; the page
+  tells staff to use the number already on record. Delivery to the handset is not confirmed. A new
+  outbound dependency (SMTP2GO's API) carries phone numbers and codes off this server.
+

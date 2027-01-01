@@ -1,4 +1,5 @@
 import Fastify, { LogController, type FastifyBaseLogger, type FastifyInstance } from 'fastify';
+import { callerCheckRoutes } from './routes/callerChecks.js';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
@@ -125,6 +126,7 @@ export async function buildApp(ctx: AppContext, opts: BuildOptions = {}): Promis
   await healthRoutes(app, ctx);
   await eventRoutes(app, ctx);
   await requestRoutes(app, ctx);
+  await callerCheckRoutes(app, ctx);
 
   // Serve the built SPA (production). Recipient pages live under /r/... and are served the same bundle.
   if (opts.serveWeb && fs.existsSync(opts.serveWeb)) {

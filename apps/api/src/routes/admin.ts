@@ -16,7 +16,7 @@ import { queueStats } from '../lib/jobs.js';
 import { orgUsage } from '../services/transfers.js';
 
 const SECTION_KEYS = Object.keys(SettingsSections) as SettingsKey[];
-const SECURITY_SENSITIVE: SettingsKey[] = ['identity', 'verification', 'transferPolicy', 'audit', 'storage'];
+const SECURITY_SENSITIVE: SettingsKey[] = ['identity', 'verification', 'transferPolicy', 'audit', 'storage', 'callerCheck'];
 
 export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
   const admin = { preHandler: requireAuth(ctx, { roles: ['admin'] }) };
@@ -29,6 +29,7 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
     // never return secret values; only whether they are set
     all.identity.oidc.clientSecretSet = !!oidcSecret;
     all.smtp.passwordSet = !!smtpSecret;
+    all.callerCheck.apiKeySet = !!(await ctx.settings.getSecret('sms.apiKey'));
     const policyVersionId = await ctx.settings.latestPolicyVersionId(ctx.db);
     return { settings: all, policyVersionId, scannerMaxBytes: ctx.config.CLAMD_MAX_STREAM_BYTES };
   });
@@ -53,6 +54,12 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
       if (v.oidc) (v.oidc as Record<string, unknown>).clientSecretSet = !!body.secrets?.clientSecret || !!(await ctx.settings.getSecret('oidc.clientSecret'));
     }
     if (section === 'smtp') (value as { passwordSet?: boolean }).passwordSet = !!body.secrets?.password || !!(await ctx.settings.getSecret('smtp.password'));
+    if (section === 'callerCheck') {
+      const v = value as { apiKeySet?: boolean; enabled?: boolean };
+      v.apiKeySet = !!body.secrets?.apiKey || !!(await ctx.settings.getSecret('sms.apiKey'));
+      // Turning it on without a key would only show staff a feature that cannot work.
+      if (v.enabled && !v.apiKeySet && ctx.sms.describe() === 'smtp2go') throw badRequest('Save an SMTP2GO API key before turning caller verification on', 'sms_key_missing');
+    }
     const saved = await ctx.db.tx(async (c) => {
       const parsed = await ctx.settings.save(c, section, value as never, req.auth!.user.id);
       if (body.secrets) {
@@ -61,6 +68,7 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
           resetOidcCache();
         }
         if (section === 'smtp' && typeof body.secrets.password === 'string') await ctx.settings.setSecret(c, 'smtp.password', body.secrets.password, req.auth!.user.id);
+        if (section === 'callerCheck' && typeof body.secrets.apiKey === 'string' && body.secrets.apiKey.trim()) await ctx.settings.setSecret(c, 'sms.apiKey', body.secrets.apiKey.trim(), req.auth!.user.id);
       }
       const diff = Object.keys(parsed as Record<string, unknown>).filter((k) => JSON.stringify((parsed as Record<string, unknown>)[k]) !== JSON.stringify((before as Record<string, unknown>)[k]));
       let policyVersionId: number | null = null;

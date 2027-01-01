@@ -7,6 +7,7 @@ import type { Scanner } from './lib/scanner.js';
 import type { ActiveStreams } from './lib/activeStreams.js';
 import type { SettingsService } from './lib/settings.js';
 import type { Mailer } from './lib/mailer.js';
+import type { SmsSender } from './lib/sms.js';
 
 export interface AppContext {
   config: Config;
@@ -17,6 +18,7 @@ export interface AppContext {
   streams: ActiveStreams;
   settings: SettingsService;
   mailer: Mailer;
+  sms: SmsSender;
   log: pino.Logger;
 }
 

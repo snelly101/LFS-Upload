@@ -125,6 +125,7 @@ See `TEST-EVIDENCE.md` for commands and output. Mapping: 1→01, 2→02, 3→03,
 | File requests (inbound, named and verified) | Done, 6 tests | `docs/FILE-REQUESTS.md`, test 20 |
 | Shared sending addresses (send from a team mailbox, administrator-chosen people only) | Done, 7 tests; mail-provider acceptance must be checked per deployment | `docs/SHARED-ADDRESSES.md`, test 21 |
 | "Stop sharing" cannot be lost to a download finishing at the same moment (lock order fixed; stop actions retry on a database deadlock) | Done, 3 tests | test 22 |
+| Caller verification by text message (SMTP2GO SMS): server-checked six-digit code, limits, masked numbers, administrator-chosen access | Done, 13 tests; **the live SMTP2GO account, key, sender and firewall are not tested here: use the test-text button** | `docs/CALLER-VERIFICATION.md`, test 23 |
 | Upload size capped at what the scanner can check, stated before upload | Done | `effectiveMaxFileBytes()`, test 19 |
 | List pages in one query, live updates over SSE, contacts, reminders | Done | `services/transfers.ts`, `services/events.ts`, test 19 |
 | Monitoring status endpoint, scheduled encrypted backups with restore check, host hardening, CI and image publishing | Done (scripts lint-clean; not yet run on the production host) | `deploy/`, `.github/`, `docs/GO-LIVE.md` |

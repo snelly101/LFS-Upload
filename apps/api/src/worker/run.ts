@@ -1,4 +1,5 @@
 import type { AppContext } from '../context.js';
+import { sweep as sweepCallerChecks } from '../services/callerChecks.js';
 import { claim, complete, enqueue, fail, recoverStale, type ClaimedJob, type JobKind } from '../lib/jobs.js';
 import * as H from './handlers.js';
 
@@ -19,6 +20,7 @@ export class Worker {
       case 'delete_transfer':
         return H.deleteTransfer(ctx, job);
       case 'expire_sweep':
+        await sweepCallerChecks(ctx);
         return void (await H.expireSweep(ctx));
       case 'reconcile':
         return void (await H.reconcileStorage(ctx));

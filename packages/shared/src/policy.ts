@@ -146,6 +146,28 @@ export const SmtpSchema = z.object({
 });
 export type SmtpSettings = z.infer<typeof SmtpSchema>;
 
+/** Caller verification by text message (SMTP2GO SMS). Off until an administrator sets it up. */
+export const CallerCheckSchema = z.object({
+  enabled: z.boolean().default(false),
+  /** Which SMTP2GO API host to use; match the region of the account. */
+  apiRegion: z.enum(['global', 'eu', 'eu2', 'us', 'au']).default('eu'),
+  apiKeySet: z.boolean().default(false),
+  /** Sender name or number shown on the text. Empty lets the provider choose one of the account's senders. */
+  sender: z.string().max(20).default(''),
+  codeTtlSeconds: z.number().int().min(120).max(1800).default(600),
+  /** Wrong codes allowed before a check is closed. */
+  maxAttempts: z.number().int().min(1).max(10).default(5),
+  /** Numbers typed with a leading 0 are taken to be in this country. */
+  defaultCountryCode: z.string().regex(/^\+[1-9]\d{0,3}$/).default('+44'),
+  /** Only numbers starting with one of these can be texted: a cost and fraud control. Empty allows any. */
+  allowedPrefixes: z.array(z.string().regex(/^\+[1-9]\d{0,7}$/)).max(50).default(['+447']),
+  /** 'senders' = everyone who can send files; 'chosen' = only people an administrator ticks. */
+  access: z.enum(['senders', 'chosen']).default('senders'),
+  perUserHourlyLimit: z.number().int().min(1).max(500).default(30),
+  dailyLimit: z.number().int().min(1).max(100000).default(500),
+});
+export type CallerCheckSettings = z.infer<typeof CallerCheckSchema>;
+
 export const SettingsSections = {
   branding: BrandingSchema,
   identity: IdentitySchema,
@@ -153,6 +175,7 @@ export const SettingsSections = {
   verification: VerificationPolicySchema,
   notifications: NotificationPolicySchema,
   smtp: SmtpSchema,
+  callerCheck: CallerCheckSchema,
   storage: StoragePolicySchema,
   audit: AuditPolicySchema,
 } as const;
@@ -167,6 +190,7 @@ export function defaultSettings(): AllSettings {
     verification: VerificationPolicySchema.parse({}),
     notifications: NotificationPolicySchema.parse({}),
     smtp: SmtpSchema.parse({}),
+    callerCheck: CallerCheckSchema.parse({}),
     storage: StoragePolicySchema.parse({}),
     audit: AuditPolicySchema.parse({}),
   };

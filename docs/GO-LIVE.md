@@ -30,6 +30,7 @@ Outbound from 10.199.200.99 (containers are NATed to this address):
 | Destination | Port | Needed for | Without it |
 |---|---|---|---|
 | your mail provider's SMTP host (currently `mail-eu.smtp2go.com`) | TCP 2525 (or 587) | every invitation, code and notification | nobody can be invited or verify |
+| `eu-api.smtp2go.com` (or the API host for your SMTP2GO region) | TCP 443 | caller verification texts (only if that feature is turned on) | verification codes cannot be texted; staff see "could not be reached" |
 | `database.clamav.net` | TCP 443 | virus signature updates | signatures go stale; the scanner keeps working on old signatures |
 | `acme-v02.api.letsencrypt.org` | TCP 443 | certificate issue and renewal | no public certificate; renewal fails after about 60 days |
 | `login.microsoftonline.com` | TCP 443 | Entra sign-in (discovery, token exchange, signing keys) | staff cannot sign in with SSO |

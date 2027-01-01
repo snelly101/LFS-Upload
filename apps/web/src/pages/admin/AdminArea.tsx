@@ -4,6 +4,7 @@ import { AuditSection, BrandingSection, IdentitySection, NotificationsSection, S
 import { HealthPage } from './Health';
 import { UsersPage } from './Users';
 import { SharedAddressesPage } from './SharedAddresses';
+import { CallerCheckSection } from './CallerCheck';
 
 /** Administration: its own chunk, grouped by what an administrator is trying to do. */
 export default function AdminArea() {
@@ -20,6 +21,7 @@ export default function AdminArea() {
         <span className="group">Messages</span>
         <NavLink to="/admin/notifications">Email and notices</NavLink>
         <NavLink to="/admin/shared-addresses">Shared sending addresses</NavLink>
+        <NavLink to="/admin/caller-verification">Caller verification</NavLink>
         <span className="group">Data</span>
         <NavLink to="/admin/storage">Storage and deletion</NavLink>
         <NavLink to="/admin/audit">Audit and privacy</NavLink>
@@ -37,6 +39,7 @@ export default function AdminArea() {
             <Route path="identity" element={<IdentitySection />} />
             <Route path="notifications" element={<NotificationsSection />} />
             <Route path="shared-addresses" element={<SharedAddressesPage />} />
+            <Route path="caller-verification" element={<CallerCheckSection />} />
             <Route path="storage" element={<StorageSection />} />
             <Route path="audit" element={<AuditSection />} />
             <Route path="branding" element={<BrandingSection />} />

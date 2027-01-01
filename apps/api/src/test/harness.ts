@@ -8,6 +8,7 @@ import type { AppContext } from '../context.js';
 import { migrate } from '../migrate.js';
 import { TestClock } from '../lib/clock.js';
 import { MemoryMailer, type MailMessage } from '../lib/mailer.js';
+import type { MemorySms } from '../lib/sms.js';
 import { FakeScanner, type Scanner } from '../lib/scanner.js';
 import { encryptSecret } from '../lib/crypto.js';
 import { hashPassword } from '../auth/passwords.js';
@@ -84,6 +85,15 @@ export class Harness {
 
   get db() {
     return this.ctx.db;
+  }
+
+  /** Texts "sent" during the test (never a real phone). */
+  get sms() {
+    return this.ctx.sms as MemorySms;
+  }
+
+  get settings() {
+    return this.ctx.settings;
   }
 
   async createUser(role: 'sender' | 'auditor' | 'admin' = 'sender', opts: { mfa?: boolean; email?: string } = {}): Promise<TestUser> {

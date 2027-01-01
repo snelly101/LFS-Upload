@@ -3,7 +3,7 @@ import type { Db, Queryable } from '../db.js';
 import { decryptSecret, encryptSecret } from './crypto.js';
 
 /** Secrets are stored under separate keys, encrypted, and never returned by get(). */
-export type SecretKey = 'oidc.clientSecret' | 'smtp.password';
+export type SecretKey = 'oidc.clientSecret' | 'smtp.password' | 'sms.apiKey';
 
 export class SettingsService {
   private cache: AllSettings | null = null;

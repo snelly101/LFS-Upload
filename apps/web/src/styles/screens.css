@@ -1443,6 +1443,57 @@ details.history[open] > :not(summary) {
   gap: 8px 14px;
 }
 
+/* ================================================================== verify a caller */
+.verify-card {
+  padding: 28px 28px 24px;
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-md);
+  animation: rise var(--slow) var(--ease) both;
+}
+.verify-card h2 {
+  font-size: 1.35rem;
+  margin-bottom: 14px;
+}
+.verify-card .field {
+  max-width: 460px;
+}
+.verify-phone {
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  min-height: 50px;
+}
+.verify-script {
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  background: var(--surface-2);
+  border-radius: var(--radius);
+  color: var(--ink-2);
+}
+.verify-script q {
+  color: var(--ink);
+  font-weight: 500;
+}
+.verify-card .code-input {
+  max-width: 300px;
+}
+.verify-result.is-ok {
+  border-color: color-mix(in srgb, var(--ok) 35%, var(--line));
+}
+.verify-result h2 {
+  margin-bottom: 8px;
+}
+.verify-result .actions {
+  margin-top: 18px;
+}
+.verify-recent li > :nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.verify-recent .row-ico {
+  width: 36px;
+  height: 36px;
+}
 .composer-line.sendas .check {
   margin: 6px 0 4px 6px;
 }

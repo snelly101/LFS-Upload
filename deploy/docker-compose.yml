@@ -113,7 +113,7 @@ services:
         limits: { cpus: "2.0", memory: 1024M }
 
   db:
-    image: postgres:16.15-bookworm
+    image: postgres:16.16-bookworm
     restart: unless-stopped
     environment:
       POSTGRES_DB: securesend
@@ -172,7 +172,7 @@ services:
 
   # Development only: `docker compose --profile dev up`. Captures all outbound mail; never reaches real inboxes.
   mailpit:
-    image: axllent/mailpit:v1.34.0
+    image: axllent/mailpit:v1.35.1
     profiles: [dev]
     networks: [backend]
     ports:

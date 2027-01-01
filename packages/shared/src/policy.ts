@@ -53,7 +53,7 @@ export const NotificationPolicySchema = z.object({
       expiredWithoutDownload: z.boolean().default(true),
       deletionCompleted: z.boolean().default(true),
     })
-    .default({}),
+    .prefault({}),
   defaults: z
     .object({
       firstVerifiedView: z.boolean().default(true),
@@ -63,7 +63,7 @@ export const NotificationPolicySchema = z.object({
       expiredWithoutDownload: z.boolean().default(true),
       deletionCompleted: z.boolean().default(false),
     })
-    .default({}),
+    .prefault({}),
   expiringSoonLeadHours: z.number().int().min(1).max(168).default(24),
   remindOutstandingRecipients: z.boolean().default(false),
   scanFailureEmail: z.boolean().default(true),
@@ -128,7 +128,7 @@ export const IdentitySchema = z.object({
       acrValues: z.string().default(''),
       scopes: z.string().default('openid profile email'),
     })
-    .default({}),
+    .prefault({}),
   sessionIdleMinutes: z.number().int().min(5).max(24 * 60).default(60),
   sessionAbsoluteHours: z.number().int().min(1).max(24 * 7).default(12),
   recentAuthMinutes: z.number().int().min(1).max(120).default(15),

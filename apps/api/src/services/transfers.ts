@@ -85,7 +85,7 @@ export const CreateTransferSchema = z.object({
   expiresAt: z.string().datetime().optional(),
   verificationMode: z.enum(['required', 'bearer']).optional(),
   downloadLimitPerRecipient: z.number().int().min(1).max(1000).nullable().optional(),
-  notifyPrefs: z.record(z.boolean()).default({}),
+  notifyPrefs: z.record(z.string(), z.boolean()).default({}),
   /** Send from a shared address the caller has been given; null = send as yourself. */
   sendAsIdentityId: z.string().uuid().nullable().optional(),
 });

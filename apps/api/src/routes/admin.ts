@@ -36,7 +36,7 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.put('/api/admin/settings/:section', adminRecent, async (req) => {
     const { section } = z.object({ section: z.enum(SECTION_KEYS as [SettingsKey, ...SettingsKey[]]) }).parse(req.params);
-    const body = z.object({ value: z.record(z.unknown()), reason: z.string().max(500).default(''), secrets: z.record(z.string()).optional() }).parse(req.body);
+    const body = z.object({ value: z.record(z.string(), z.unknown()), reason: z.string().max(500).default(''), secrets: z.record(z.string(), z.string()).optional() }).parse(req.body);
     if (SECURITY_SENSITIVE.includes(section) && !body.reason.trim()) throw badRequest('A reason is required for this change', 'reason_required');
     const before = await ctx.settings.get(section);
     const value = body.value as Record<string, unknown>;

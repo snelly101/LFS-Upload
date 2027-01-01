@@ -25,7 +25,7 @@ export async function notificationRoutes(app: FastifyInstance, ctx: AppContext) 
 
   /** Per-user default notification preferences (applied to new transfers; policy decides what is choosable). */
   app.put('/api/notifications/preferences', auth, async (req) => {
-    const prefs = z.record(z.boolean()).parse(req.body);
+    const prefs = z.record(z.string(), z.boolean()).parse(req.body);
     const np = await ctx.settings.get('notifications');
     const allowed = Object.fromEntries(Object.entries(prefs).filter(([k]) => k in np.defaults && (np.senderChoices as Record<string, boolean>)[k]));
     await ctx.db.query(`UPDATE users SET notification_prefs = $2 WHERE id = $1`, [req.auth!.user.id, JSON.stringify(allowed)]);

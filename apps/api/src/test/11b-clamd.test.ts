@@ -61,7 +61,7 @@ describe('11c. scanner protocol parsing against a fake clamd', () => {
       sock.on('error', () => undefined);
       let tail = Buffer.alloc(0);
       sock.on('data', (d) => {
-        tail = Buffer.concat([tail, d]).subarray(-4);
+        tail = Buffer.concat([tail, typeof d === 'string' ? Buffer.from(d) : d]).subarray(-4);
         if (tail.equals(Buffer.from([0, 0, 0, 0]))) sock.end(reply);
       });
     });
